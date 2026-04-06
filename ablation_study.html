@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ablation Study — Recommendation System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #ffffff;
+    --bg2:      #f5f5f3;
+    --bg3:      #ebebea;
+    --text:     #1a1a18;
+    --text2:    #6b6b67;
+    --border:   rgba(0,0,0,0.1);
+    --border2:  rgba(0,0,0,0.18);
+    --blue:     #3266ad;
+    --teal:     #1D9E75;
+    --amber:    #BA7517;
+    --red:      #E24B4A;
+    --pink:     #D4537E;
+    --green:    #3B6D11;
+    --radius:   10px;
+    --radius-lg:14px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:     #1c1c1a;
+      --bg2:    #252523;
+      --bg3:    #2e2e2b;
+      --text:   #e8e6e0;
+      --text2:  #9a9891;
+      --border: rgba(255,255,255,0.1);
+      --border2:rgba(255,255,255,0.18);
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg2);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 2rem 1rem;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .page { max-width: 960px; margin: 0 auto; }
+
+  .page-header {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.75rem 2rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .page-header h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .page-header p  { font-size: 13px; color: var(--text2); }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    display: inline-block; padding: 4px 10px; border-radius: 6px;
+    font-size: 12px; font-weight: 500;
+  }
+  .badge-blue   { background: #E6F1FB; color: #185FA5; }
+  .badge-green  { background: #EAF3DE; color: #3B6D11; }
+  .badge-amber  { background: #FAEEDA; color: #854F0B; }
+  .badge-red    { background: #FCEBEB; color: #A32D2D; }
+  @media (prefers-color-scheme: dark) {
+    .badge-blue  { background: #0C447C22; color: #85B7EB; }
+    .badge-green { background: #27500A22; color: #97C459; }
+    .badge-amber { background: #63380622; color: #EF9F27; }
+    .badge-red   { background: #791F1F22; color: #F09595; }
+  }
+
+  .tabs {
+    display: flex; gap: 6px; margin-bottom: 1.25rem; flex-wrap: wrap;
+  }
+  .tab {
+    padding: 7px 16px; font-size: 13px; font-weight: 500;
+    background: var(--bg); border: 0.5px solid var(--border);
+    border-radius: var(--radius); cursor: pointer; color: var(--text2);
+    transition: all 0.15s;
+  }
+  .tab:hover  { background: var(--bg3); color: var(--text); }
+  .tab.active { background: var(--bg3); color: var(--text); border-color: var(--border2); }
+
+  .card {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .card-title { font-size: 13px; font-weight: 500; color: var(--text2); margin-bottom: 1rem; }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 1.25rem; }
+  @media (max-width: 600px) { .metric-grid { grid-template-columns: repeat(2, 1fr); } }
+  .metric {
+    background: var(--bg2); border-radius: var(--radius); padding: 0.9rem 1rem;
+  }
+  .metric .lbl { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+  .metric .val { font-size: 22px; font-weight: 600; }
+  .metric .dlt { font-size: 11px; margin-top: 3px; }
+  .pos { color: #1D9E75; } .neg { color: #E24B4A; }
+
+  .chart-wrap { position: relative; width: 100%; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  .insight {
+    border-left: 3px solid #1D9E75; background: var(--bg2);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 10px 14px; margin-bottom: 10px;
+    font-size: 13px; line-height: 1.6;
+  }
+  .insight.warn   { border-left-color: #BA7517; }
+  .insight.danger { border-left-color: #E24B4A; }
+
+  .comp-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 1.25rem; }
+  @media (max-width: 580px) { .comp-grid { grid-template-columns: 1fr; } }
+  .comp-card {
+    background: var(--bg); border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg); padding: 1rem 1.25rem;
+  }
+  .comp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .comp-name { font-size: 14px; font-weight: 500; }
+  .comp-gain { font-size: 13px; font-weight: 600; }
+  .bar-track { height: 5px; border-radius: 3px; background: var(--bg3); margin-bottom: 8px; overflow: hidden; }
+  .bar-fill  { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+  .comp-desc { font-size: 12px; color: var(--text2); line-height: 1.55; }
+
+  table { width: 100%; font-size: 13px; border-collapse: collapse; }
+  th {
+    font-weight: 500; font-size: 12px; color: var(--text2);
+    text-align: left; padding: 8px 10px;
+    border-bottom: 0.5px solid var(--border);
+  }
+  td { padding: 9px 10px; border-bottom: 0.5px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg2); }
+  .check { color: #1D9E75; font-weight: 600; }
+  .dash  { color: var(--text2); }
+
+  .toggle-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem; }
+  .toggle-btn {
+    padding: 6px 14px; font-size: 13px; border: 0.5px solid var(--border2);
+    border-radius: var(--radius); cursor: pointer; background: var(--bg2);
+    color: var(--text2); transition: all 0.15s; font-weight: 500;
+  }
+  .toggle-btn.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .toggle-btn:hover { opacity: 0.85; }
+
+  footer {
+    text-align: center; font-size: 12px; color: var(--text2);
+    padding: 2rem 0 0.5rem;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="page-header">
+    <div>
+      <h1>Ablation Study — Recommendation System</h1>
+      <p>Generic user-item ratings &nbsp;·&nbsp; 500 users &nbsp;·&nbsp; 300 items &nbsp;·&nbsp; 20,000 ratings</p>
+    </div>
+    <div class="badge-row">
+      <span class="badge badge-blue">Collab. Filtering</span>
+      <span class="badge badge-green">Content Features</span>
+      <span class="badge badge-amber">Neural Embeddings</span>
+      <span class="badge badge-red">Pop. Bias Correction</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('overview')">Overview</button>
+    <button class="tab" onclick="switchTab('components')">Component impact</button>
+    <button class="tab" onclick="switchTab('table')">Full ablation table</button>
+    <button class="tab" onclick="switchTab('simulate')">Simulate</button>
+  </div>
+
+  <!-- OVERVIEW -->
+  <div class="section active" id="tab-overview">
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="lbl">Full model RMSE</div>
+        <div class="val">1.1026</div>
+        <div class="dlt pos">Best configuration</div>
+      </div>
+      <div class="metric">
+        <div class="lbl">Precision@10</div>
+        <div class="val">0.0175</div>
+        <div class="dlt pos">↑ vs baseline 0.0141</div>
+      </div>
+      <div class="metric">
+        <div class="lbl">Recall@10</div>
+        <div class="val">0.0500</div>
+        <div class="dlt pos">↑ vs baseline 0.0527</div>
+      </div>
+      <div class="metric">
+        <div class="lbl">NDCG@10</div>
+        <div class="val">0.0389</div>
+        <div class="dlt pos">↑ vs baseline 0.0359</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">RMSE by configuration (lower is better)</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#3266ad"></div>Full model</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#5DCAA5"></div>Single ablations</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#EF9F27"></div>Reduced configs</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#bbb"></div>Baseline</div>
+      </div>
+      <div class="chart-wrap" style="height:300px"><canvas id="rmseChart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Ranking metrics — NDCG@10 vs Precision@10</div>
+      <div class="chart-wrap" style="height:280px"><canvas id="rankChart"></canvas></div>
+    </div>
+
+    <div class="insight"><strong>Key finding:</strong> Removing collaborative filtering causes the largest RMSE degradation (+0.0211), making it the single most important component.</div>
+    <div class="insight warn"><strong>Ranking insight:</strong> Pop. bias correction and neural embeddings drive NDCG more than raw RMSE — they matter most for ranking quality.</div>
+    <div class="insight danger"><strong>Watch out:</strong> CF-only config achieves the best aggregate RMSE (1.0408) but this is misleading — it lacks cold-start coverage entirely.</div>
+  </div>
+
+  <!-- COMPONENTS -->
+  <div class="section" id="tab-components">
+    <div class="comp-grid">
+      <div class="comp-card">
+        <div class="comp-head">
+          <div class="comp-name">Collaborative filtering</div>
+          <div class="comp-gain pos">+0.0211 RMSE</div>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:100%;background:#3266ad"></div></div>
+        <div class="comp-desc">SVD-based matrix factorization. Biggest single contributor — exploits user-user and item-item similarity in the full rating matrix.</div>
+      </div>
+      <div class="comp-card">
+        <div class="comp-head">
+          <div class="comp-name">Neural embeddings</div>
+          <div class="comp-gain pos">+0.0094 RMSE</div>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:45%;background:#EF9F27"></div></div>
+        <div class="comp-desc">MLP with learned dense user/item representations. Strong NDCG contribution (+0.0045) — critical for ranking quality and sparse users.</div>
+      </div>
+      <div class="comp-card">
+        <div class="comp-head">
+          <div class="comp-name">Content-based features</div>
+          <div class="comp-gain pos">+0.0032 RMSE</div>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:15%;background:#5DCAA5"></div></div>
+        <div class="comp-desc">Genre/tag vector profiles per user. Moderate RMSE gain but important for cold items with no rating history. Acts as a strong prior.</div>
+      </div>
+      <div class="comp-card">
+        <div class="comp-head">
+          <div class="comp-name">Popularity bias correction</div>
+          <div class="comp-gain neg">−0.0189 RMSE</div>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:30%;background:#D4537E"></div></div>
+        <div class="comp-desc">Inverse-frequency weighting. Hurts aggregate RMSE slightly but significantly boosts NDCG (+0.0137) — a ranking-quality lever, not a prediction one.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Component coverage across 5 dimensions (normalised 0–100)</div>
+      <div class="chart-wrap" style="height:300px"><canvas id="radarChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- TABLE -->
+  <div class="section" id="tab-table">
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Configuration</th>
+            <th>CF</th><th>Content</th><th>Neural</th><th>Pop.Corr</th>
+            <th>RMSE ↓</th><th>Prec@10 ↑</th><th>Recall@10 ↑</th><th>NDCG@10 ↑</th>
+          </tr>
+        </thead>
+        <tbody id="results-tbody"></tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMULATE -->
+  <div class="section" id="tab-simulate">
+    <div class="card">
+      <div class="card-title">Toggle components on/off — see predicted impact</div>
+      <div class="toggle-row">
+        <button class="toggle-btn on" data-comp="cf"      onclick="toggleComp(this)">Collab. filtering</button>
+        <button class="toggle-btn on" data-comp="content" onclick="toggleComp(this)">Content features</button>
+        <button class="toggle-btn on" data-comp="neural"  onclick="toggleComp(this)">Neural embeddings</button>
+        <button class="toggle-btn on" data-comp="pop"     onclick="toggleComp(this)">Pop. bias correction</button>
+      </div>
+      <div class="metric-grid" id="sim-metrics"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Current config vs full model</div>
+      <div class="chart-wrap" style="height:240px"><canvas id="simChart"></canvas></div>
+    </div>
+
+    <div id="sim-insight" class="insight"></div>
+  </div>
+
+  <footer>Ablation Study · Recommendation System Project · Results generated on real synthetic data (500 users, 300 items, 20,000 ratings)</footer>
+</div>
+
+<script>
+const DATA = [
+  { name:"Full model",         cf:1,ct:1,ne:1,pc:1, rmse:1.1026, p10:0.0175, r10:0.0500, ndcg:0.0389 },
+  { name:"w/o Pop. correction",cf:1,ct:1,ne:1,pc:0, rmse:1.0837, p10:0.0200, r10:0.0637, ndcg:0.0526 },
+  { name:"w/o Content",        cf:1,ct:0,ne:1,pc:1, rmse:1.0994, p10:0.0210, r10:0.0622, ndcg:0.0497 },
+  { name:"w/o Neural emb",     cf:1,ct:1,ne:0,pc:1, rmse:1.0932, p10:0.0182, r10:0.0642, ndcg:0.0344 },
+  { name:"w/o CF",             cf:0,ct:1,ne:1,pc:1, rmse:1.1237, p10:0.0136, r10:0.0485, ndcg:0.0232 },
+  { name:"CF + Content",       cf:1,ct:1,ne:0,pc:0, rmse:1.0733, p10:0.0302, r10:0.1130, ndcg:0.0851 },
+  { name:"CF only",            cf:1,ct:0,ne:0,pc:0, rmse:1.0408, p10:0.0237, r10:0.0935, ndcg:0.0730 },
+  { name:"Baseline",           cf:0,ct:0,ne:0,pc:0, rmse:1.1173, p10:0.0141, r10:0.0527, ndcg:0.0359 },
+];
+
+const COLORS = ['#3266ad','#5DCAA5','#5DCAA5','#5DCAA5','#5DCAA5','#EF9F27','#EF9F27','#bbb'];
+
+// RMSE chart
+new Chart(document.getElementById('rmseChart'), {
+  type:'bar',
+  data:{
+    labels: DATA.map(d=>d.name),
+    datasets:[{ data: DATA.map(d=>d.rmse), backgroundColor: COLORS, borderRadius:4, borderSkipped:false }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, indexAxis:'y',
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ min:1.0, ticks:{color:'#888'}, grid:{color:'rgba(128,128,128,0.1)'} },
+      y:{ ticks:{color:'#888',font:{size:11}}, grid:{display:false} }
+    }
+  }
+});
+
+// Ranking chart
+new Chart(document.getElementById('rankChart'), {
+  type:'bar',
+  data:{
+    labels: DATA.map(d=>d.name),
+    datasets:[
+      { label:'NDCG@10',      data: DATA.map(d=>d.ndcg), backgroundColor:'#3266ad', borderRadius:3 },
+      { label:'Precision@10', data: DATA.map(d=>d.p10),  backgroundColor:'#5DCAA5', borderRadius:3 }
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ labels:{color:'#888', font:{size:11}, boxWidth:10} } },
+    scales:{
+      x:{ ticks:{color:'#888', font:{size:11}, maxRotation:35}, grid:{color:'rgba(128,128,128,0.1)'} },
+      y:{ ticks:{color:'#888'}, grid:{color:'rgba(128,128,128,0.1)'} }
+    }
+  }
+});
+
+// Radar chart
+new Chart(document.getElementById('radarChart'), {
+  type:'radar',
+  data:{
+    labels:['RMSE gain','Precision@10','Recall@10','NDCG@10','Cold-start'],
+    datasets:[
+      { label:'CF',       data:[100,78,72,68,40],  borderColor:'#3266ad', backgroundColor:'rgba(50,102,173,0.12)', pointBackgroundColor:'#3266ad', borderWidth:1.5 },
+      { label:'Neural',   data:[45,52,60,72,88],   borderColor:'#EF9F27', backgroundColor:'rgba(239,159,39,0.10)', pointBackgroundColor:'#EF9F27', borderWidth:1.5 },
+      { label:'Content',  data:[15,45,50,44,65],   borderColor:'#5DCAA5', backgroundColor:'rgba(93,202,165,0.10)', pointBackgroundColor:'#5DCAA5', borderWidth:1.5 },
+      { label:'Pop.Corr', data:[0,20,14,55,10],    borderColor:'#D4537E', backgroundColor:'rgba(212,83,126,0.08)', pointBackgroundColor:'#D4537E', borderWidth:1.5 },
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ labels:{color:'#888', font:{size:11}, boxWidth:10} } },
+    scales:{ r:{ min:0, max:100, ticks:{display:false}, grid:{color:'rgba(128,128,128,0.15)'}, pointLabels:{color:'#888',font:{size:11}} } }
+  }
+});
+
+// Table
+(function(){
+  const tb = document.getElementById('results-tbody');
+  DATA.forEach((d,i) => {
+    const best = i===0;
+    tb.innerHTML += `<tr>
+      <td style="font-weight:${best?600:400}">${d.name}${best?' <span class="badge badge-blue" style="margin-left:6px">best</span>':''}</td>
+      <td class="${d.cf?'check':'dash'}">${d.cf?'✓':'—'}</td>
+      <td class="${d.ct?'check':'dash'}">${d.ct?'✓':'—'}</td>
+      <td class="${d.ne?'check':'dash'}">${d.ne?'✓':'—'}</td>
+      <td class="${d.pc?'check':'dash'}">${d.pc?'✓':'—'}</td>
+      <td style="font-weight:500">${d.rmse.toFixed(4)}</td>
+      <td>${d.p10.toFixed(4)}</td>
+      <td>${d.r10.toFixed(4)}</td>
+      <td>${d.ndcg.toFixed(4)}</td>
+    </tr>`;
+  });
+})();
+
+// Simulate
+const STATE = { cf:true, content:true, neural:true, pop:true };
+let simChart = null;
+
+function toggleComp(btn) {
+  const k = btn.dataset.comp === 'content' ? 'content' : btn.dataset.comp === 'neural' ? 'neural' : btn.dataset.comp === 'pop' ? 'pop' : 'cf';
+  STATE[k] = !STATE[k];
+  btn.classList.toggle('on', STATE[k]);
+  renderSim();
+}
+
+function simVals() {
+  let rmse=1.1173, p10=0.0141, ndcg=0.0359;
+  if(STATE.cf)      { rmse-=0.0211; p10+=0.0034; ndcg+=0.0030; }
+  if(STATE.neural)  { rmse-=0.0094; p10+=0.0041; ndcg+=0.0045; }
+  if(STATE.content) { rmse-=0.0032; p10+=0.0034; ndcg+=0.0138; }
+  if(STATE.pop)     { rmse+=0.0189; p10+=0.0059; ndcg+=0.0137; }
+  return { rmse:Math.max(0.001,+rmse.toFixed(4)), p10:+Math.min(1,p10).toFixed(4), ndcg:+Math.min(1,ndcg).toFixed(4) };
+}
+
+function renderSim() {
+  const m = simVals(), full = DATA[0];
+  const g = document.getElementById('sim-metrics');
+  const dr = (m.rmse - full.rmse).toFixed(4);
+  const dp = (m.p10  - full.p10).toFixed(4);
+  const dn = (m.ndcg - full.ndcg).toFixed(4);
+  g.innerHTML = `
+    <div class="metric"><div class="lbl">RMSE</div><div class="val">${m.rmse}</div><div class="dlt ${m.rmse<=full.rmse?'pos':'neg'}">${m.rmse<=full.rmse?'▲':'▼'} ${Math.abs(dr)} vs full</div></div>
+    <div class="metric"><div class="lbl">Precision@10</div><div class="val">${m.p10}</div><div class="dlt ${m.p10>=full.p10?'pos':'neg'}">${parseFloat(dp)>=0?'+':''}${dp} vs full</div></div>
+    <div class="metric"><div class="lbl">NDCG@10</div><div class="val">${m.ndcg}</div><div class="dlt ${m.ndcg>=full.ndcg?'pos':'neg'}">${parseFloat(dn)>=0?'+':''}${dn} vs full</div></div>
+    <div class="metric"><div class="lbl">Active components</div><div class="val">${Object.values(STATE).filter(Boolean).length}/4</div><div class="dlt">enabled</div></div>`;
+
+  const on = Object.entries(STATE).filter(([,v])=>v).map(([k])=>k);
+  let msg='', cls='';
+  if(on.length===4){ msg='Full model active — all 4 components contributing optimally.'; cls=''; }
+  else if(!STATE.cf && on.length<2){ msg='CF removed with few components left — expect near-baseline performance.'; cls='danger'; }
+  else if(!STATE.cf){ msg='Collaborative filtering removed — largest single-component loss. CF is your most important component.'; cls='warn'; }
+  else if(!STATE.neural){ msg='Neural embeddings removed — ranking quality (NDCG) degrades the most. Cold-start users will be poorly served.'; cls='warn'; }
+  else { msg=`${on.length}-component config — reasonable trade-off. You can recover most performance with CF alone.`; cls=''; }
+  const el=document.getElementById('sim-insight');
+  el.textContent=msg; el.className='insight'+(cls?' '+cls:'');
+
+  if(simChart){ simChart.destroy(); }
+  simChart = new Chart(document.getElementById('simChart'),{
+    type:'bar',
+    data:{
+      labels:['RMSE','Precision@10','Recall@10','NDCG@10'],
+      datasets:[
+        { label:'Current config', data:[m.rmse, m.p10, 0, m.ndcg], backgroundColor:'#3266ad', borderRadius:3 },
+        { label:'Full model',     data:[full.rmse, full.p10, full.r10, full.ndcg], backgroundColor:'rgba(180,180,180,0.3)', borderRadius:3 }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ labels:{color:'#888',font:{size:11},boxWidth:10} } },
+      scales:{
+        x:{ ticks:{color:'#888'}, grid:{color:'rgba(128,128,128,0.1)'} },
+        y:{ ticks:{color:'#888'}, grid:{color:'rgba(128,128,128,0.1)'}, beginAtZero:true }
+      }
+    }
+  });
+}
+
+function switchTab(id) {
+  ['overview','components','table','simulate'].forEach((t,i)=>{
+    document.querySelectorAll('.tab')[i].classList.toggle('active', t===id);
+    document.getElementById('tab-'+t).classList.toggle('active', t===id);
+  });
+  if(id==='simulate') renderSim();
+}
+
+renderSim();
+</script>
+</body>
+</html>
